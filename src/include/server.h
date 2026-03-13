@@ -3,6 +3,8 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <vector>
+#include <queue>
 
 /*
  * You may need to define some global variables for the information of the game map here.
@@ -15,6 +17,13 @@ int columns;      // The count of columns of the game map. You MUST NOT modify i
 int total_mines;  // The count of mines of the game map. You MUST NOT modify its name. You should initialize this
                   // variable in function InitMap. It will be used in the advanced task.
 int game_state;  // The state of the game, 0 for continuing, 1 for winning, -1 for losing. You MUST NOT modify its name.
+
+// Additional global variables for game state
+std::vector<std::vector<bool>> is_mine;     // true if grid contains mine
+std::vector<std::vector<int>> mine_count;   // count of adjacent mines
+std::vector<std::vector<int>> grid_state;   // 0=unvisited, 1=visited, 2=marked
+int visited_count;                          // count of visited non-mine grids
+int marked_mine_count;                      // count of correctly marked mines
 
 /**
  * @brief The definition of function InitMap()
@@ -30,7 +39,48 @@ int game_state;  // The state of the game, 0 for continuing, 1 for winning, -1 f
  */
 void InitMap() {
   std::cin >> rows >> columns;
-  // TODO (student): Implement me!
+
+  // Initialize data structures
+  is_mine.resize(rows, std::vector<bool>(columns, false));
+  mine_count.resize(rows, std::vector<int>(columns, 0));
+  grid_state.resize(rows, std::vector<int>(columns, 0));  // 0=unvisited
+
+  visited_count = 0;
+  marked_mine_count = 0;
+  total_mines = 0;
+  game_state = 0;
+
+  // Read the map
+  for (int i = 0; i < rows; i++) {
+    std::string line;
+    std::cin >> line;
+    for (int j = 0; j < columns; j++) {
+      if (line[j] == 'X') {
+        is_mine[i][j] = true;
+        total_mines++;
+      }
+    }
+  }
+
+  // Calculate mine counts for each grid
+  int dr[] = {-1, -1, -1, 0, 0, 1, 1, 1};
+  int dc[] = {-1, 0, 1, -1, 1, -1, 0, 1};
+
+  for (int i = 0; i < rows; i++) {
+    for (int j = 0; j < columns; j++) {
+      if (!is_mine[i][j]) {
+        int count = 0;
+        for (int k = 0; k < 8; k++) {
+          int ni = i + dr[k];
+          int nj = j + dc[k];
+          if (ni >= 0 && ni < rows && nj >= 0 && nj < columns && is_mine[ni][nj]) {
+            count++;
+          }
+        }
+        mine_count[i][j] = count;
+      }
+    }
+  }
 }
 
 /**
@@ -64,7 +114,46 @@ void InitMap() {
  * @note For invalid operation, you should not do anything.
  */
 void VisitBlock(int r, int c) {
-  // TODO (student): Implement me!
+  // Check bounds
+  if (r < 0 || r >= rows || c < 0 || c >= columns) {
+    return;
+  }
+
+  // If already visited or marked, do nothing
+  if (grid_state[r][c] != 0) {
+    return;
+  }
+
+  // Visit the grid
+  grid_state[r][c] = 1;
+
+  // Check if it's a mine
+  if (is_mine[r][c]) {
+    game_state = -1;  // Game over
+    return;
+  }
+
+  // It's a non-mine grid
+  visited_count++;
+
+  // Check for victory
+  if (visited_count == rows * columns - total_mines) {
+    game_state = 1;  // Victory
+    return;
+  }
+
+  // If mine_count is 0, recursively visit adjacent grids
+  if (mine_count[r][c] == 0) {
+    int dr[] = {-1, -1, -1, 0, 0, 1, 1, 1};
+    int dc[] = {-1, 0, 1, -1, 1, -1, 0, 1};
+    for (int k = 0; k < 8; k++) {
+      int ni = r + dr[k];
+      int nj = c + dc[k];
+      if (ni >= 0 && ni < rows && nj >= 0 && nj < columns) {
+        VisitBlock(ni, nj);
+      }
+    }
+  }
 }
 
 /**
@@ -101,7 +190,32 @@ void VisitBlock(int r, int c) {
  * @note For invalid operation, you should not do anything.
  */
 void MarkMine(int r, int c) {
-  // TODO (student): Implement me!
+  // Check bounds
+  if (r < 0 || r >= rows || c < 0 || c >= columns) {
+    return;
+  }
+
+  // If already visited or marked, do nothing
+  if (grid_state[r][c] != 0) {
+    return;
+  }
+
+  // Mark the grid
+  grid_state[r][c] = 2;
+
+  // Check if it's actually a mine
+  if (!is_mine[r][c]) {
+    game_state = -1;  // Game over - marked a non-mine
+    return;
+  }
+
+  // It's a mine
+  marked_mine_count++;
+
+  // Check for victory (all non-mine grids visited)
+  if (visited_count == rows * columns - total_mines) {
+    game_state = 1;  // Victory
+  }
 }
 
 /**
@@ -121,7 +235,39 @@ void MarkMine(int r, int c) {
  * And the game ends (and player wins).
  */
 void AutoExplore(int r, int c) {
-  // TODO (student): Implement me!
+  // Check bounds
+  if (r < 0 || r >= rows || c < 0 || c >= columns) {
+    return;
+  }
+
+  // AutoExplore only works on visited non-mine grids
+  if (grid_state[r][c] != 1 || is_mine[r][c]) {
+    return;
+  }
+
+  // Count marked mines around this grid
+  int dr[] = {-1, -1, -1, 0, 0, 1, 1, 1};
+  int dc[] = {-1, 0, 1, -1, 1, -1, 0, 1};
+
+  int marked_count = 0;
+  for (int k = 0; k < 8; k++) {
+    int ni = r + dr[k];
+    int nj = c + dc[k];
+    if (ni >= 0 && ni < rows && nj >= 0 && nj < columns && grid_state[ni][nj] == 2) {
+      marked_count++;
+    }
+  }
+
+  // If marked count equals mine count, visit all non-marked unvisited neighbors
+  if (marked_count == mine_count[r][c]) {
+    for (int k = 0; k < 8; k++) {
+      int ni = r + dr[k];
+      int nj = c + dc[k];
+      if (ni >= 0 && ni < rows && nj >= 0 && nj < columns && grid_state[ni][nj] == 0) {
+        VisitBlock(ni, nj);
+      }
+    }
+  }
 }
 
 /**
@@ -134,7 +280,13 @@ void AutoExplore(int r, int c) {
  * @note If the player wins, we consider that ALL mines are correctly marked.
  */
 void ExitGame() {
-  // TODO (student): Implement me!
+  if (game_state == 1) {
+    std::cout << "YOU WIN!" << std::endl;
+    std::cout << visited_count << " " << total_mines << std::endl;
+  } else {
+    std::cout << "GAME OVER!" << std::endl;
+    std::cout << visited_count << " " << marked_mine_count << std::endl;
+  }
   exit(0);  // Exit the game immediately
 }
 
@@ -163,7 +315,32 @@ void ExitGame() {
  * @note Use std::cout to print the game map, especially when you want to try the advanced task!!!
  */
 void PrintMap() {
-  // TODO (student): Implement me!
+  for (int i = 0; i < rows; i++) {
+    for (int j = 0; j < columns; j++) {
+      // Special case: if victory, show all mines as @
+      if (game_state == 1 && is_mine[i][j]) {
+        std::cout << '@';
+      } else if (grid_state[i][j] == 0) {
+        // Unvisited
+        std::cout << '?';
+      } else if (grid_state[i][j] == 1) {
+        // Visited
+        if (is_mine[i][j]) {
+          std::cout << 'X';
+        } else {
+          std::cout << mine_count[i][j];
+        }
+      } else {
+        // Marked (grid_state == 2)
+        if (is_mine[i][j]) {
+          std::cout << '@';
+        } else {
+          std::cout << 'X';  // Marked non-mine (causes failure)
+        }
+      }
+    }
+    std::cout << std::endl;
+  }
 }
 
 #endif
